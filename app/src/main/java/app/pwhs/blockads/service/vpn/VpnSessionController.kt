@@ -95,6 +95,15 @@ class VpnSessionController(
         Timber.d("Restarting VPN to apply new settings")
         restartJob?.cancel()
         restartJob = scope.launch(ioDispatcher) {
+            // An in-flight start would otherwise establish a second interface behind this
+            // restart. Stop the engine first: a start already inside startTunnel only returns
+            // once the engine stops. Once it has finished, tearDownForRestart closes
+            // whatever interface it had established.
+            startJob?.takeIf { it.isActive }?.let { pending ->
+                pending.cancel()
+                engine.stop()
+                pending.join()
+            }
             tearDownForRestart()
             retryManager.reset()
             delay(RESTART_CLEANUP_DELAY_MS)

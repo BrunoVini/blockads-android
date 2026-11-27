@@ -145,6 +145,19 @@ class VpnSessionControllerRaceTest {
     }
 
     @Test
+    fun `a restart during STARTING does not leave the first start establishing behind it`() = session { f ->
+        f.configGate = CompletableDeferred()
+        f.controller.start()
+        runCurrent()
+        f.controller.restart()
+        advanceUntilIdle()
+        f.configGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(VpnState.RUNNING, f.state)
+        assertEquals(1, f.establishCalls)
+    }
+
+    @Test
     fun `a start that gives up leaves the enabled preference alone`() = session { f ->
         f.tunnelResults += TunnelResult.Failure
         f.controller.start()
