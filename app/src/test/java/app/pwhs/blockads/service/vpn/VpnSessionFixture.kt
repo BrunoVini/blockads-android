@@ -34,6 +34,8 @@ class VpnSessionFixture(test: TestScope) {
     val tunnels = mutableListOf<ParcelFileDescriptor>()
     var configGate: CompletableDeferred<Unit>? = null
     var configError: Exception? = null
+    /** Thrown by setVpnEnabled, as DataStore does before the user unlocks. */
+    var vpnEnabledError: Exception? = null
     var networkAvailable = true
     val networkAvailableFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     var elapsed = 1_000_000L
@@ -93,7 +95,10 @@ class VpnSessionFixture(test: TestScope) {
 
     private val prefs: AppPreferences = mockk {
         coEvery { getHttpsFilteringEnabledSnapshot() } returns false
-        coEvery { setVpnEnabled(any()) } answers { vpnEnabledWrites += firstArg<Boolean>() }
+        coEvery { setVpnEnabled(any()) } answers {
+            vpnEnabledError?.let { throw it }
+            vpnEnabledWrites += firstArg<Boolean>()
+        }
         coEvery { setVpnRevokedByAnotherApp(any()) } returns Unit
         every { lastMilestoneBlocked } returns flowOf(0L)
     }

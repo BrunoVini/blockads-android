@@ -170,7 +170,7 @@ class VpnSessionController(
                 if (!vpnEstablished) {
                     Timber.e("Failed to establish VPN after ${retryManager.getMaxRetries()} attempts")
                     connectingPhase = ""
-                    stop()
+                    stop(persistDisabled = false)
                     return@launch
                 }
 
@@ -213,7 +213,7 @@ class VpnSessionController(
                 Timber.d("VPN startup cancelled")
             } catch (e: Exception) {
                 Timber.e(e, "VPN startup failed")
-                stop()
+                stop(persistDisabled = false)
             }
         }
     }
@@ -221,9 +221,14 @@ class VpnSessionController(
     private var startJob: Job? = null
     private var restartJob: Job? = null
 
+    /**
+     * @param persistDisabled false when a transient start failure ends the session: the user
+     *   still wants the VPN on, so the "enabled" preference (and boot auto-start) is left alone.
+     */
     fun stop(
         showStoppedNotification: Boolean = true,
         onStopped: (() -> Unit)? = null,
+        persistDisabled: Boolean = true,
     ) {
         startJob?.cancel()
         startJob = null
@@ -240,7 +245,11 @@ class VpnSessionController(
         network.stopPeriodicMonitoring()
 
         scope.launch(ioDispatcher) {
-            appPrefs.setVpnEnabled(false)
+            if (persistDisabled) {
+                // Throws before unlock (credential-encrypted storage); the shutdown must go on.
+                runCatching { appPrefs.setVpnEnabled(false) }
+                    .onFailure { Timber.w(it, "Could not persist VPN disabled") }
+            }
             try {
                 vpnInterface?.close()
             } catch (e: Exception) {

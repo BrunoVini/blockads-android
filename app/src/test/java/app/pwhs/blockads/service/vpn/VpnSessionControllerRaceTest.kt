@@ -143,4 +143,23 @@ class VpnSessionControllerRaceTest {
         assertEquals(VpnState.STOPPING, f.state)
         assertEquals(0L, f.status.lastStoppedTimestamp)
     }
+
+    @Test
+    fun `a start that gives up leaves the enabled preference alone`() = session { f ->
+        f.tunnelResults += TunnelResult.Failure
+        f.controller.start()
+        advanceUntilIdle()
+        assertTrue("stopSelf" in f.events)
+        assertEquals(emptyList<Boolean>(), f.vpnEnabledWrites)
+    }
+
+    @Test
+    fun `stop still closes the tunnel when the preference write throws`() = session { f ->
+        startRunning(f)
+        f.vpnEnabledError = IllegalStateException("user locked")
+        f.controller.stop()
+        advanceUntilIdle()
+        verify { f.tunnels.single().close() }
+        assertTrue("stopSelf" in f.events)
+    }
 }
