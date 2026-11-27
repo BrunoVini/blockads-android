@@ -1,6 +1,12 @@
 package app.pwhs.blockads
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.UserManager
+import androidx.core.content.ContextCompat
 import app.pwhs.blockads.data.datastore.AppPreferences
 import app.pwhs.blockads.di.appModule
 import app.pwhs.blockads.worker.DailySummaryScheduler
@@ -41,6 +47,28 @@ class BlockAdsApplication : Application() {
         // Schedule auto-update for filter lists after Koin is initialized
         val appPreferences: AppPreferences by inject()
         val geoIpManager: app.pwhs.blockads.data.geoip.GeoIpManager by inject()
+        // NOTE: the VPN service and BootReceiver are directBootAware, so after a reboot this
+        // process can start before the user unlocks. WorkManager (and its credential-encrypted
+        // database) is not available then, and calling it crashes the app. Defer to unlock.
+        if (getSystemService(UserManager::class.java).isUserUnlocked) {
+            startDeferredWork(appPreferences, geoIpManager)
+        } else {
+            ContextCompat.registerReceiver(this, object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    unregisterReceiver(this)
+                    startDeferredWork(appPreferences, geoIpManager)
+                }
+            }, IntentFilter(Intent.ACTION_USER_UNLOCKED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
+
+        // Trusted Wi-Fi networks (#197): auto-pause/resume on SSID change.
+        app.pwhs.blockads.service.TrustedNetworkManager(this, appPreferences).start()
+    }
+
+    private fun startDeferredWork(
+        appPreferences: AppPreferences,
+        geoIpManager: app.pwhs.blockads.data.geoip.GeoIpManager,
+    ) {
         applicationScope.launch {
             // Restore Crash Reporting state dynamically
             val isCrashReportingEnabled = appPreferences.crashReportingEnabled.first()
@@ -67,8 +95,5 @@ class BlockAdsApplication : Application() {
                 geoIpManager.checkAndUpdate(force = false)
             }
         }
-
-        // Trusted Wi-Fi networks (#197): auto-pause/resume on SSID change.
-        app.pwhs.blockads.service.TrustedNetworkManager(this, appPreferences).start()
     }
 }
