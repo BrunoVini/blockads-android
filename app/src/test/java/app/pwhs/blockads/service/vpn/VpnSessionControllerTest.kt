@@ -241,4 +241,11 @@ class VpnSessionControllerTest {
         f.controller.onPhysicalNetworkLostChanged(false)
         assertEquals(listOf("notify", "notify"), f.events)
     }
+
+    @Test
+    fun `start prunes DNS logs older than 14 days`() = session { f ->
+        f.controller.start()
+        advanceUntilIdle()
+        assertEquals(listOf(1_700_000_000_000L - 14L * 24 * 60 * 60 * 1000), f.pruneCutoffs)
+    }
 }

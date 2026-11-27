@@ -102,7 +102,11 @@ class VpnSessionFixture(test: TestScope) {
         coEvery { setVpnRevokedByAnotherApp(any()) } returns Unit
         every { lastMilestoneBlocked } returns flowOf(0L)
     }
-    private val dao: DnsLogDao = mockk { coEvery { getBlockedCountSync() } returns 7 }
+    val pruneCutoffs = mutableListOf<Long>()
+    private val dao: DnsLogDao = mockk {
+        coEvery { getBlockedCountSync() } returns 7
+        coEvery { deleteLogsOlderThan(any()) } answers { pruneCutoffs += firstArg<Long>(); 0 }
+    }
 
     val controller: VpnSessionController = VpnSessionController(
         scope = scope,

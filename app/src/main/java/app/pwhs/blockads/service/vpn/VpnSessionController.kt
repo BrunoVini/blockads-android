@@ -47,6 +47,7 @@ class VpnSessionController(
     companion object {
         private const val RESTART_CLEANUP_DELAY_MS = 1000L
         private const val GO_STOP_TIMEOUT_MS = 300L
+        private const val DNS_LOG_RETENTION_MS = 14L * 24 * 60 * 60 * 1000
     }
 
     val retryManager = VpnRetryManager(maxRetries = 5, maxDelayMs = 60000L)
@@ -198,6 +199,12 @@ class VpnSessionController(
 
                 val startupElapsed = clock() - startupTime
                 Timber.d("VPN startup completed in ${startupElapsed}ms")
+
+                // The daily summary worker prunes too, but it is opt-in and off by default.
+                scope.launch(ioDispatcher) {
+                    runCatching { dnsLogDao.deleteLogsOlderThan(clock() - DNS_LOG_RETENTION_MS) }
+                        .onFailure { Timber.w(it, "Failed to prune stale DNS logs") }
+                }
 
                 val cachedTotal = dnsLogDao.getBlockedCountSync().toLong()
                 allTimeBlockedCount.set(cachedTotal)
