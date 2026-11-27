@@ -1,10 +1,12 @@
 package tunnel
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -105,10 +107,7 @@ func newProtectedUdpHandler(uidr UIDResolver, protectFn func(fd int) bool) UdpFl
 
 		logf("[TcpStack] UDP uid=%d %s ↔ %s", uid, flow.appIP, dst)
 
-		// No absolute deadline — rely on tun2socks' TCP keepalive
-		// (60s idle / 30s interval / 9 probes) to clean up stuck
-		// connections. Hard deadlines killed long-lived streams.
-		bidiCopyFlow(conn, remote)
+		relayUDPFlow(conn, remote)
 	}
 }
 
@@ -125,6 +124,50 @@ func protectedControl(protectFn func(fd int) bool) func(network, address string,
 			protectFn(int(fd))
 		})
 	}
+}
+
+// udpFlowIdleTimeout is how long a relayed UDP flow may go without a
+// datagram in either direction before it is torn down. UDP has no FIN, so
+// without it every flow (QUIC above all) would hold its goroutines and
+// protected socket until the engine stops. A var so tests can shorten it.
+var udpFlowIdleTimeout = 60 * time.Second
+
+// relayUDPFlow relays datagrams between a and b until the flow has been idle
+// in both directions for udpFlowIdleTimeout, or either side fails. Both conns
+// are closed on return so neither direction stays blocked in Read.
+func relayUDPFlow(a, b net.Conn) {
+	idle := udpFlowIdleTimeout
+	var last atomic.Int64
+	last.Store(time.Now().UnixNano())
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	pump := func(dst, src net.Conn) {
+		defer wg.Done()
+		defer a.Close()
+		defer b.Close()
+		buf := make([]byte, 65535)
+		for {
+			_ = src.SetReadDeadline(time.Unix(0, last.Load()).Add(idle))
+			n, err := src.Read(buf)
+			if err != nil {
+				// The deadline fired, but the other direction may have
+				// carried traffic meanwhile: only an idle flow is done.
+				var ne net.Error
+				if errors.As(err, &ne) && ne.Timeout() && time.Since(time.Unix(0, last.Load())) < idle {
+					continue
+				}
+				return
+			}
+			last.Store(time.Now().UnixNano())
+			if _, err := dst.Write(buf[:n]); err != nil {
+				return
+			}
+		}
+	}
+	go pump(b, a)
+	go pump(a, b)
+	wg.Wait()
 }
 
 // bidiCopyFlow copies bytes in both directions between two net.Conns

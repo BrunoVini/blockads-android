@@ -30,33 +30,36 @@ func spinUntilRunning(e *Engine) {
 	}
 }
 
-// Every relayed UDP flow holds two goroutines and a protected socket
-// with no idle timeout, and bidiCopyFlow's upstream read never unblocks, so
-// the flows outlive Stop as well.
+// Every relayed UDP flow holds two goroutines and a protected socket; an idle
+// timeout must release them while the engine runs, and Stop must not leave
+// any behind.
 func TestIdleUDPFlowsReleased(t *testing.T) {
-	t.Skip("known bug: UDP passthrough flows never time out and survive Stop (2 goroutines + 1 fd each)")
 	if testing.Short() {
 		t.Skip("waits for idle flows to be reaped")
 	}
+	defer func(d time.Duration) { udpFlowIdleTimeout = d }(udpFlowIdleTimeout)
+	udpFlowIdleTimeout = 2 * time.Second
 	ip := testnet.HostIPv4(t)
 	echo := testnet.UDPEcho(t, ip)
-	baseG, baseFD := testnet.Goroutines(), testnet.OpenFDs(t)
-
+	// Baselines after newNetEngine: its upstream DNS server lives until
+	// cleanup and is not part of the engine.
 	e, _ := newNetEngine(t)
+	baseG, baseFD := testnet.Goroutines(), testnet.OpenFDs(t)
 	h := runEngine(t, e, true)
+	// The engine itself (stack processors, drain, DNS server) accounts for
+	// a CPU-dependent number of goroutines; the flows must not add to it.
+	engineG := testnet.Goroutines()
 	const flows = 20
 	for i := 0; i < flows; i++ {
 		if got, err := h.echoUDP(t, echo, "idle"); err != nil || got != "idle" {
 			t.Fatalf("flow %d: %q, %v", i, got, err)
 		}
 	}
-	idle := 2 * dnsUDPIdleTimeout
+	idle := 2 * udpFlowIdleTimeout
 	t.Logf("waiting %v for %d idle UDP flows to be reaped", idle, flows)
 	time.Sleep(idle)
-	// The engine itself (stack, drain, DNS server) accounts for a handful of
-	// goroutines and fds; the flows must not.
-	if g := testnet.Goroutines(); g > baseG+flows {
-		t.Errorf("%d goroutines with the engine idle, baseline %d", g, baseG)
+	if g := testnet.Goroutines(); g > engineG+flows/2 {
+		t.Errorf("%d goroutines with the engine idle, engine baseline %d", g, engineG)
 	}
 	if fds := testnet.OpenFDs(t); fds > baseFD+flows/2 {
 		t.Errorf("%d fds with the engine idle, baseline %d", fds, baseFD)
