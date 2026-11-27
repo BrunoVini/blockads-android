@@ -11,11 +11,13 @@ import app.pwhs.blockads.data.datastore.AppPreferences
 import app.pwhs.blockads.di.appModule
 import app.pwhs.blockads.worker.DailySummaryScheduler
 import app.pwhs.blockads.worker.FilterUpdateScheduler
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
@@ -27,7 +29,10 @@ import app.pwhs.blockads.utils.FileLoggingTree
 
 
 class BlockAdsApplication : Application() {
-    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val applicationScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO +
+            CoroutineExceptionHandler { _, e -> Timber.e(e, "Deferred startup work failed") }
+    )
 
     override fun onCreate() {
         super.onCreate()
@@ -72,7 +77,9 @@ class BlockAdsApplication : Application() {
         applicationScope.launch {
             // Restore Crash Reporting state dynamically
             val isCrashReportingEnabled = appPreferences.crashReportingEnabled.first()
-            CrashReportingManager.toggleSentry(this@BlockAdsApplication, isCrashReportingEnabled)
+            withContext(Dispatchers.Main) {
+                CrashReportingManager.toggleSentry(this@BlockAdsApplication, isCrashReportingEnabled)
+            }
 
             // Move v6.3.0 single-config users onto the multi-profile schema.
             appPreferences.migrateLegacyWgConfigIfNeeded()
