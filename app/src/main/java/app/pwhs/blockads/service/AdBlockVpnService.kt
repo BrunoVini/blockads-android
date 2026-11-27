@@ -1,12 +1,16 @@
 package app.pwhs.blockads.service
 
 import android.app.Notification
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.UserManager
+import androidx.core.content.ContextCompat
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import app.pwhs.blockads.data.dao.ConfigDao
@@ -213,6 +217,36 @@ class AdBlockVpnService : VpnService() {
         )
         connectionSupervisor.initializeNetworkMonitor()
 
+        // NOTE: this service is directBootAware, and always-on VPN can start it before the
+        // user unlocks. Room and DataStore live in credential-encrypted storage then, so
+        // reading them crashes the process (or caches defaults). Wait for unlock.
+        if (getSystemService(UserManager::class.java).isUserUnlocked) {
+            startPreferenceCollectors()
+        } else {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    unregisterReceiver(this)
+                    unlockReceiver = null
+                    goTunnelAdapter.reloadGeoIp()
+                    startPreferenceCollectors()
+                    pendingStartFromBoot?.let { session.start(it) }
+                    pendingStartFromBoot = null
+                }
+            }
+            unlockReceiver = receiver
+            ContextCompat.registerReceiver(
+                this, receiver, IntentFilter(Intent.ACTION_USER_UNLOCKED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }
+    }
+
+    /** Set while the user is still locked; cleared once ACTION_USER_UNLOCKED arrives. */
+    private var unlockReceiver: BroadcastReceiver? = null
+    /** A start requested before unlock (its startedFromBoot flag), run once unlocked. */
+    private var pendingStartFromBoot: Boolean? = null
+
+    private fun startPreferenceCollectors() {
         serviceScope.launch {
             appPrefs.recordDnsLogs.collect { enabled ->
                 isRecordDnsLogsEnabled = enabled
@@ -267,6 +301,20 @@ class AdBlockVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val startedFromBoot = intent?.getBooleanExtra(EXTRA_STARTED_FROM_BOOT, false) ?: false
+        if (unlockReceiver != null) {
+            // Still locked: nothing runs yet. A pause needs WorkManager, which is not
+            // available before unlock either, so treat it as a stop.
+            if (intent?.action == ACTION_STOP || intent?.action == ACTION_PAUSE_1H) {
+                pendingStartFromBoot = null
+                session.stop()
+                return START_NOT_STICKY
+            }
+            // Satisfy startForeground now, start the session after unlock.
+            Timber.d("VPN start requested before user unlock, deferring")
+            sessionHost.enterForeground()
+            pendingStartFromBoot = startedFromBoot
+            return START_STICKY
+        }
         return when (intent?.action) {
             ACTION_STOP -> { isPaused = false; session.stop(); START_NOT_STICKY }
             ACTION_PAUSE_1H -> { pauseVpn(); START_NOT_STICKY }
@@ -295,6 +343,8 @@ class AdBlockVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        unlockReceiver?.let { unregisterReceiver(it) }
+        unlockReceiver = null
         if (::engineCoordinator.isInitialized) {
             engineCoordinator.stopTailscaleMonitor()
         }

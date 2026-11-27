@@ -77,17 +77,15 @@ class BootReceiverTest {
     }
 
     @Test
-    fun `locked boot reads device-protected prefs`() {
-        prefs(enabled = false)
+    fun `locked boot starts nothing until the user unlocks`() {
+        prefs(enabled = true)
         val userManager = app.getSystemService(Context.USER_SERVICE) as UserManager
         shadowOf(userManager).setUserUnlocked(false)
         DirectBootPreferences(app).apply {
             wasVpnEnabled = true
             autoReconnect = true
-            routingMode = AppPreferences.ROUTING_MODE_ROOT
         }
 
-        val started = deliver(Intent.ACTION_LOCKED_BOOT_COMPLETED)!!
-        assertEquals(RootProxyService::class.java.name, started.component!!.className)
+        assertNull(deliver(Intent.ACTION_LOCKED_BOOT_COMPLETED))
     }
 }

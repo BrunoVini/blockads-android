@@ -29,18 +29,22 @@ class BootReceiver : BroadcastReceiver() {
                 val isLocked = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
                         userManager != null && !userManager.isUserUnlocked
 
-                val (autoReconnect, wasEnabled, routingMode) = if (isLocked) {
-                    val directPrefs = app.pwhs.blockads.data.datastore.DirectBootPreferences(context)
-                    Triple(directPrefs.autoReconnect, directPrefs.wasVpnEnabled, directPrefs.routingMode)
-                } else {
-                    val prefs = AppPreferences(context)
-                    Triple(prefs.autoReconnect.first(), prefs.vpnEnabled.first(), prefs.routingMode.first())
+                // NOTE: before unlock the services can't read their credential-encrypted
+                // Room/DataStore state. BOOT_COMPLETED follows the unlock (and always-on VPN
+                // starts the service on its own), so there is nothing to do yet.
+                if (isLocked) {
+                    Timber.d("Skipping auto-start until the user unlocks ($intentAction)")
+                    return@launch
                 }
+
+                val prefs = AppPreferences(context)
+                val autoReconnect = prefs.autoReconnect.first()
+                val wasEnabled = prefs.vpnEnabled.first()
+                val routingMode = prefs.routingMode.first()
 
                 if (autoReconnect && wasEnabled) {
                     val trigger = when (intentAction) {
                         Intent.ACTION_MY_PACKAGE_REPLACED -> "app update"
-                        Intent.ACTION_LOCKED_BOOT_COMPLETED -> "locked direct boot"
                         else -> "boot"
                     }
                     if (routingMode == AppPreferences.ROUTING_MODE_ROOT) {
