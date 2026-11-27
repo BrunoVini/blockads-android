@@ -3,6 +3,7 @@ package tunnel
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
 )
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -70,6 +71,13 @@ func packageForUidCached(r AppUidResolver, uid int) string {
 // wants to see. Cleared on engine stop (a fresh Engine per VPN session).
 var connLogSeen sync.Map // key string -> struct{}
 
+// connLogSeenCount approximates connLogSeen's size. Once it passes
+// connLogSeenMax the set is reset, so a long session can't grow it without
+// bound; the only cost is that some tuples get logged once more.
+var connLogSeenCount atomic.Int64
+
+const connLogSeenMax = 50_000
+
 // uidPackageCache memoizes uid→package so a burst of flows from the same app
 // (a page load opens dozens) costs one getPackagesForUid binder call instead
 // of one per flow. UIDs are stable for an app's install lifetime, and the
@@ -127,6 +135,10 @@ func (e *Engine) reportConnection(cb LogCallback, flow flowID, protocol int) {
 	key := fmt.Sprintf("%s|%s|%d|%d", app, dest, flow.serverPort, protocol)
 	if _, dup := connLogSeen.LoadOrStore(key, struct{}{}); dup {
 		return
+	}
+	if connLogSeenCount.Add(1) > connLogSeenMax {
+		connLogSeenCount.Store(0)
+		connLogSeen.Clear()
 	}
 	proto := "TCP"
 	if protocol == ProtocolUDP {

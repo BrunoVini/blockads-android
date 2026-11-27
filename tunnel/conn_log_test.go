@@ -61,6 +61,7 @@ func testFlow(port int) flowID {
 // each other (the engine clears both on session start).
 func resetConnLogState() {
 	connLogSeen.Range(func(k, _ any) bool { connLogSeen.Delete(k); return true })
+	connLogSeenCount.Store(0)
 	uidPackageCache.Range(func(k, _ any) bool { uidPackageCache.Delete(k); return true })
 }
 
@@ -196,5 +197,25 @@ func TestLogConnectionKeepsPerAppEntries(t *testing.T) {
 	e.logConnection(testFlow(40001), ProtocolTCP)
 	if !waitFor(t, func() bool { return cb.count() == 2 }) {
 		t.Errorf("second app emitted %d entries total, want 2", cb.count())
+	}
+}
+
+// The dedup set is reset once it passes connLogSeenMax instead of growing for
+// the whole session.
+func TestConnLogSeenIsBounded(t *testing.T) {
+	resetConnLogState()
+	defer resetConnLogState()
+
+	e := &Engine{}
+	cb := &recordingLogCallback{}
+	for i := 0; i <= connLogSeenMax; i++ {
+		f := testFlow(40000)
+		f.serverPort = i
+		e.reportConnection(cb, f, ProtocolTCP)
+	}
+	n := 0
+	connLogSeen.Range(func(any, any) bool { n++; return true })
+	if n > 1 {
+		t.Errorf("connLogSeen holds %d entries after passing the cap %d", n, connLogSeenMax)
 	}
 }
