@@ -118,7 +118,13 @@ func (s *TcpIpStack) Start(rw io.ReadWriter, mtu uint32) error {
 		return fmt.Errorf("tcp/ip stack already running")
 	}
 
-	ep, err := iobased.New(rw, mtu, 0)
+	if rw == nil {
+		return fmt.Errorf("create iobased endpoint: nil ReadWriter")
+	}
+	// Hold packets back until our TCP forwarder replaces tun2socks' one.
+	gate := make(chan struct{})
+	defer close(gate)
+	ep, err := iobased.New(gatedReadWriter{ReadWriter: rw, open: gate}, mtu, 0)
 	if err != nil {
 		return fmt.Errorf("create iobased endpoint: %w", err)
 	}
@@ -131,6 +137,7 @@ func (s *TcpIpStack) Start(rw io.ReadWriter, mtu uint32) error {
 	if err != nil {
 		return fmt.Errorf("create stack: %w", err)
 	}
+	installTCPForwarder(st, s.HandleTCP)
 
 	s.endpoint = ep
 	s.stack = st

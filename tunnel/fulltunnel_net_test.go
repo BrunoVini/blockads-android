@@ -283,3 +283,38 @@ func hasLogDomain(l *entryLog, domain string) bool {
 	}
 	return false
 }
+
+// A flow whose upstream refuses the connection must fail the app's connect
+// itself, not complete the handshake and then close the flow: apps only fall
+// back to another address (happy eyeballs, the next A record) when connect
+// fails.
+func TestStartFullUnreachableRefusesConnect(t *testing.T) {
+	ip := testnet.HostIPv4(t)
+	for _, mitm := range []bool{false, true} {
+		name := "passthrough"
+		if mitm {
+			name = "mitm"
+		}
+		t.Run(name, func(t *testing.T) {
+			if mitm && !ip.IsPrivate() {
+				t.Skip("MITM direct relay needs a private host address")
+			}
+			leakCheck(t)
+			e, _ := newNetEngine(t)
+			if mitm {
+				e.StartStackMitm(t.TempDir())
+			}
+			h := runEngineProtected(t, e, true, &countingProtector{})
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			conn, err := h.c.DialTCP(ctx, netip.AddrPortFrom(ip, closedPort(t, ip)))
+			if err == nil {
+				conn.Close()
+				t.Fatal("connect to a closed upstream port succeeded; want it refused")
+			}
+			if ctx.Err() != nil {
+				t.Fatalf("connect timed out (%v); want an immediate refusal", err)
+			}
+		})
+	}
+}
