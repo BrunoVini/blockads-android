@@ -1,5 +1,6 @@
 package app.pwhs.blockads.ui.home.component
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -70,6 +72,9 @@ const val STABILITY_TIP_SNOOZE_MILLIS = STABILITY_TIP_SNOOZE_DAYS * 24 * 60 * 60
 
 @Composable
 fun HomeBackgroundVpnTipCard(
+    showMotorolaStep: Boolean,
+    motorolaStepDone: Boolean,
+    onMotorolaOpened: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -97,9 +102,15 @@ fun HomeBackgroundVpnTipCard(
         }
     }
 
+    val pageCount = if (showMotorolaStep) 3 else 2
+    val lastPage = pageCount - 1
     val pagerState = rememberPagerState(
-        initialPage = if (isIgnoringBatteryOptimizations && !isAlwaysOnVpn) 1 else 0
-    ) { 2 }
+        initialPage = when {
+            isIgnoringBatteryOptimizations && isAlwaysOnVpn && showMotorolaStep -> 2
+            isIgnoringBatteryOptimizations && !isAlwaysOnVpn -> 1
+            else -> 0
+        }
+    ) { pageCount }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -140,7 +151,7 @@ fun HomeBackgroundVpnTipCard(
                             text = stringResource(
                                 R.string.home_tip_step_format,
                                 pagerState.currentPage + 1,
-                                2
+                                pageCount
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
@@ -154,7 +165,7 @@ fun HomeBackgroundVpnTipCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(start = 8.dp)
                 ) {
-                    repeat(2) { index ->
+                    repeat(pageCount) { index ->
                         val isSelected = pagerState.currentPage == index
                         Box(
                             modifier = Modifier
@@ -197,13 +208,13 @@ fun HomeBackgroundVpnTipCard(
                             pagerState.animateScrollToPage(pagerState.currentPage + 1)
                         }
                     },
-                    enabled = pagerState.currentPage < 1,
+                    enabled = pagerState.currentPage < lastPage,
                     modifier = Modifier.size(26.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = if (pagerState.currentPage < 1) MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (pagerState.currentPage < lastPage) MaterialTheme.colorScheme.onSurfaceVariant
                         else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
                         modifier = Modifier.size(18.dp)
                     )
@@ -240,6 +251,18 @@ fun HomeBackgroundVpnTipCard(
                         completedLabel = stringResource(R.string.home_tip_battery_enabled),
                         actionLabel = stringResource(R.string.home_tip_battery_action),
                         onAction = { requestIgnoreBatteryOptimizations(context) }
+                    )
+                    2 -> TipStepContent(
+                        icon = Icons.Outlined.PhoneAndroid,
+                        title = stringResource(R.string.home_tip_motorola_title),
+                        description = stringResource(R.string.home_tip_motorola_desc),
+                        isCompleted = motorolaStepDone,
+                        completedLabel = stringResource(R.string.home_tip_motorola_done),
+                        actionLabel = stringResource(R.string.home_tip_motorola_action),
+                        onAction = {
+                            onMotorolaOpened()
+                            openMotorolaBackgroundManager(context)
+                        }
                     )
                     else -> TipStepContent(
                         icon = Icons.Outlined.VpnKey,
@@ -356,6 +379,29 @@ fun checkAlwaysOnVpn(context: Context): Boolean {
         val app = Settings.Secure.getString(context.contentResolver, "always_on_vpn_app")
         app == context.packageName
     }.getOrDefault(false)
+}
+
+private val motorolaBackgroundManagerIntent = Intent().setComponent(
+    ComponentName(
+        "com.motorola.batterycare",
+        "com.motorola.batterycare.smartbackground.activity.BackgroundSettingActivity"
+    )
+)
+
+fun isMotorolaBackgroundManagerAvailable(context: Context): Boolean =
+    runCatching {
+        context.packageManager.resolveActivity(motorolaBackgroundManagerIntent, 0) != null
+    }.getOrDefault(false)
+
+private fun openMotorolaBackgroundManager(context: Context) {
+    try {
+        context.startActivity(Intent(motorolaBackgroundManagerIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Exception) {
+        val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+        }
+        context.startActivity(appDetails)
+    }
 }
 
 private fun requestIgnoreBatteryOptimizations(context: Context) {

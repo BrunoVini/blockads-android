@@ -93,6 +93,10 @@
     <string name="home_tip_always_on_desc">Android 시스템 VPN 설정에서 활성화</string>
     <string name="home_tip_always_on_action">설정</string>
     <string name="home_tip_always_on_enabled">활성화됨</string>
+    <string name="home_tip_motorola_title">Allow in Motorola background manager</string>
+    <string name="home_tip_motorola_desc">Add BlockAds to “Always allow”</string>
+    <string name="home_tip_motorola_action">Open</string>
+    <string name="home_tip_motorola_done">Opened</string>
     <string name="home_tip_step_format">팁 %1$d/%2$d</string>
     <string name="home_tip_feature_badge">기능 팁</string>
     <string name="home_tip_feature_app_title">앱 관리</string>

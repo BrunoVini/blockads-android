@@ -27,6 +27,9 @@ fun rememberHomeTipState(
     val stabilityDismissedAt by viewModel.stabilityTipDismissedAt.collectAsStateWithLifecycle()
     val dismissedFeatures by viewModel.dismissedFeatureTips.collectAsStateWithLifecycle()
 
+    val motorolaStepDone by viewModel.motorolaBgTipOpened.collectAsStateWithLifecycle()
+    val hasMotorolaStep = remember { isMotorolaBackgroundManagerAvailable(context) }
+
     var isBatteryIgnored by remember { mutableStateOf(checkBatteryIgnored(context)) }
     var isAlwaysOn by remember { mutableStateOf(checkAlwaysOnVpn(context)) }
 
@@ -47,7 +50,9 @@ fun rememberHomeTipState(
     }
 
     val isRootMode = routingMode == AppPreferences.ROUTING_MODE_ROOT
-    val bothStabilityCompleted = isBatteryIgnored && isAlwaysOn
+    // NOTE: completion of the Motorola step cannot be read, so it counts as done once opened.
+    val bothStabilityCompleted = isBatteryIgnored && isAlwaysOn &&
+        (!hasMotorolaStep || motorolaStepDone)
 
     // Priority 1: Check if Stability Pair (Slide 1/2) should be shown
     val showStabilityPair = remember(isRootMode, bothStabilityCompleted, stabilityDismissedAt) {
@@ -68,8 +73,11 @@ fun rememberHomeTipState(
     }
 
     if (showStabilityPair) {
-        return remember(stabilityDismissedAt, isBatteryIgnored, isAlwaysOn) {
+        return remember(stabilityDismissedAt, isBatteryIgnored, isAlwaysOn, hasMotorolaStep, motorolaStepDone) {
             HomeTipState.StabilityPair(
+                showMotorolaStep = hasMotorolaStep,
+                motorolaStepDone = motorolaStepDone,
+                onMotorolaOpened = { viewModel.markMotorolaBgTipOpened() },
                 onDismiss = {
                     viewModel.dismissStabilityTip(
                         batteryIgnored = checkBatteryIgnored(context),
@@ -112,6 +120,9 @@ fun HomeActiveTipCard(
 ) {
     when (tipState) {
         is HomeTipState.StabilityPair -> HomeBackgroundVpnTipCard(
+            showMotorolaStep = tipState.showMotorolaStep,
+            motorolaStepDone = tipState.motorolaStepDone,
+            onMotorolaOpened = tipState.onMotorolaOpened,
             onDismiss = tipState.onDismiss,
             modifier = modifier
         )

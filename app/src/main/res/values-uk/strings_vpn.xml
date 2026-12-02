@@ -93,6 +93,10 @@
     <string name="home_tip_always_on_desc">Увімкніть у системних налаштуваннях VPN Android</string>
     <string name="home_tip_always_on_action">Налаштувати</string>
     <string name="home_tip_always_on_enabled">Увімкнено</string>
+    <string name="home_tip_motorola_title">Allow in Motorola background manager</string>
+    <string name="home_tip_motorola_desc">Add BlockAds to “Always allow”</string>
+    <string name="home_tip_motorola_action">Open</string>
+    <string name="home_tip_motorola_done">Opened</string>
     <string name="home_tip_step_format">Порада %1$d/%2$d</string>
     <string name="home_tip_feature_badge">Порада щодо функцій</string>
     <string name="home_tip_feature_app_title">Керування програмами</string>

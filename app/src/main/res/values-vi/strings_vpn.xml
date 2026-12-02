@@ -95,6 +95,10 @@
     <string name="home_tip_always_on_desc">Bật tính năng này trong cài đặt VPN hệ thống</string>
     <string name="home_tip_always_on_action">Cài đặt</string>
     <string name="home_tip_always_on_enabled">Đã bật</string>
+    <string name="home_tip_motorola_title">Allow in Motorola background manager</string>
+    <string name="home_tip_motorola_desc">Add BlockAds to “Always allow”</string>
+    <string name="home_tip_motorola_action">Open</string>
+    <string name="home_tip_motorola_done">Opened</string>
     <string name="home_tip_step_format">Mẹo %1$d/%2$d</string>
     <string name="home_tip_feature_badge">Mẹo hay</string>
     <string name="home_tip_feature_app_title">Bỏ qua ứng dụng</string>

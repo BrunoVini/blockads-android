@@ -93,6 +93,10 @@
     <string name="home_tip_always_on_desc">הפעל בהגדרות ה-VPN של מערכת Android</string>
     <string name="home_tip_always_on_action">הגדר</string>
     <string name="home_tip_always_on_enabled">מופעל</string>
+    <string name="home_tip_motorola_title">Allow in Motorola background manager</string>
+    <string name="home_tip_motorola_desc">Add BlockAds to “Always allow”</string>
+    <string name="home_tip_motorola_action">Open</string>
+    <string name="home_tip_motorola_done">Opened</string>
     <string name="home_tip_step_format">טיפ %1$d/%2$d</string>
     <string name="home_tip_feature_badge">טיפ לתכונה</string>
     <string name="home_tip_feature_app_title">ניהול אפליקציות</string>

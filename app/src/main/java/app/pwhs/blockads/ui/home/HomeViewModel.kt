@@ -120,6 +120,13 @@ class HomeViewModel(
         }
     }
 
+    val motorolaBgTipOpened: StateFlow<Boolean> = appPrefs.motorolaBgTipOpened
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun markMotorolaBgTipOpened() {
+        viewModelScope.launch { appPrefs.setMotorolaBgTipOpened() }
+    }
+
     fun dismissStabilityTip(batteryIgnored: Boolean = false, alwaysOn: Boolean = false) {
         markTipDismissedThisSession()
         viewModelScope.launch {

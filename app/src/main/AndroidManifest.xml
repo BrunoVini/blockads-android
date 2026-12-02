@@ -20,6 +20,11 @@
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Lets the Motorola background-manager screen resolve on Android 11+. -->
+    <queries>
+        <package android:name="com.motorola.batterycare" />
+    </queries>
+
     <application
         android:name=".BlockAdsApplication"
         android:allowBackup="true"

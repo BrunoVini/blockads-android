@@ -144,6 +144,7 @@ class AppPreferences internal constructor(
     val filterHttp3: Flow<Boolean> get() = vpnSecurity.filterHttp3
     val vpnRevokedByAnotherApp: Flow<Boolean> get() = vpnSecurity.vpnRevokedByAnotherApp
     val stabilityTipDismissed: Flow<Boolean> get() = vpnSecurity.stabilityTipDismissed
+    val motorolaBgTipOpened: Flow<Boolean> get() = vpnSecurity.motorolaBgTipOpened
     val stabilityTipDismissedAt: Flow<Long> get() = vpnSecurity.stabilityTipDismissedAt
     val stabilityTipLastBatteryIgnored: Flow<Boolean> get() = vpnSecurity.stabilityTipLastBatteryIgnored
     val stabilityTipLastAlwaysOn: Flow<Boolean> get() = vpnSecurity.stabilityTipLastAlwaysOn
@@ -233,6 +234,7 @@ class AppPreferences internal constructor(
     suspend fun setPausedByTrusted(value: Boolean, ssid: String = "") = vpnSecurity.setPausedByTrusted(value, ssid)
     suspend fun getPausedByTrustedSnapshot(): Boolean = vpnSecurity.getPausedByTrustedSnapshot()
     suspend fun setVpnRevokedByAnotherApp(value: Boolean) = vpnSecurity.setVpnRevokedByAnotherApp(value)
+    suspend fun setMotorolaBgTipOpened() = vpnSecurity.setMotorolaBgTipOpened()
     suspend fun setStabilityTipDismissed(value: Boolean) = vpnSecurity.setStabilityTipDismissed(value)
     suspend fun recordStabilityTipDismissed(batteryIgnored: Boolean, alwaysOn: Boolean) =
         vpnSecurity.recordStabilityTipDismissed(batteryIgnored, alwaysOn)

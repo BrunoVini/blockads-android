@@ -93,6 +93,10 @@
     <string name="home_tip_always_on_desc">Ativar nas configurações de VPN do sistema Android</string>
     <string name="home_tip_always_on_action">Configurar</string>
     <string name="home_tip_always_on_enabled">Ativado</string>
+    <string name="home_tip_motorola_title">Permitir no gerenciador da Motorola</string>
+    <string name="home_tip_motorola_desc">Adicione o BlockAds em “Sempre permitir”</string>
+    <string name="home_tip_motorola_action">Abrir</string>
+    <string name="home_tip_motorola_done">Aberto</string>
     <string name="home_tip_step_format">Dica %1$d/%2$d</string>
     <string name="home_tip_feature_badge">Dica de recurso</string>
     <string name="home_tip_feature_app_title">Gerenciar aplicativos</string>

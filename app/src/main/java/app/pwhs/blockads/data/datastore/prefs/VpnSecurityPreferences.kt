@@ -41,6 +41,7 @@ class VpnSecurityPreferences(private val dataStore: DataStore<Preferences>) {
         val KEY_PAUSED_TRUSTED_SSID = stringPreferencesKey("paused_trusted_ssid")
         val KEY_VPN_REVOKED_BY_ANOTHER_APP = booleanPreferencesKey("vpn_revoked_by_another_app")
         val KEY_STABILITY_TIP_DISMISSED = booleanPreferencesKey("stability_tip_dismissed")
+        val KEY_MOTOROLA_BG_TIP_OPENED = booleanPreferencesKey("motorola_bg_tip_opened")
         val KEY_STABILITY_TIP_DISMISSED_AT = longPreferencesKey("stability_tip_dismissed_at")
         val KEY_STABILITY_TIP_LAST_BATTERY_IGNORED =
             booleanPreferencesKey("stability_tip_last_battery_ignored")
@@ -78,6 +79,10 @@ class VpnSecurityPreferences(private val dataStore: DataStore<Preferences>) {
 
     val stabilityTipDismissed: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_STABILITY_TIP_DISMISSED] ?: false
+    }
+
+    val motorolaBgTipOpened: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_MOTOROLA_BG_TIP_OPENED] ?: false
     }
 
     val stabilityTipDismissedAt: Flow<Long> = dataStore.data.map { prefs ->
@@ -319,6 +324,10 @@ class VpnSecurityPreferences(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { prefs ->
             prefs[KEY_VPN_REVOKED_BY_ANOTHER_APP] = value
         }
+    }
+
+    suspend fun setMotorolaBgTipOpened() {
+        dataStore.edit { prefs -> prefs[KEY_MOTOROLA_BG_TIP_OPENED] = true }
     }
 
     suspend fun setStabilityTipDismissed(value: Boolean) {

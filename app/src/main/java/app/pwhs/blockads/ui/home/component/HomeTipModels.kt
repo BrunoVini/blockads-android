@@ -20,6 +20,9 @@ sealed interface HomeTipState {
     data object None : HomeTipState
 
     data class StabilityPair(
+        val showMotorolaStep: Boolean,
+        val motorolaStepDone: Boolean,
+        val onMotorolaOpened: () -> Unit,
         val onDismiss: () -> Unit
     ) : HomeTipState
 
