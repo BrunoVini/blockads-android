@@ -24,6 +24,15 @@ class TunnelRuleLoaderTest {
     }
 
     @Test
+    fun `profile dns is applied unless it is the system placeholder`() {
+        assertEquals("1.1.1.1" to "1.0.0.1", TunnelRuleLoader.profileDnsPair(listOf("1.1.1.1", "1.0.0.1")))
+        assertEquals("1.1.1.1" to "8.8.8.8", TunnelRuleLoader.profileDnsPair(listOf("1.1.1.1")))
+        assertEquals(null, TunnelRuleLoader.profileDnsPair(emptyList()))
+        // What the app writes for "System Default"; seen overriding system DNS on a device.
+        assertEquals(null, TunnelRuleLoader.profileDnsPair(listOf("0.0.0.0", "9.9.9.9")))
+    }
+
+    @Test
     fun `without a cache the bundled css and patterns are used`() {
         assertEquals(asset("adblock_cosmetic.css").trim(), TunnelRuleLoader.loadCosmeticCss(context).trim())
         assertEquals(defaultPkg.adPathPatterns.joinToString("\n"), TunnelRuleLoader.loadAdPathPatterns(context))

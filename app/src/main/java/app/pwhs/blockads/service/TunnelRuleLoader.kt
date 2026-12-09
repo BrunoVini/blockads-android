@@ -305,13 +305,20 @@ object TunnelRuleLoader {
      * Applies profile [dns] upstream servers if declared in active ruleset.
      */
     fun applyProfileDnsIfPresent(engine: tunnel.Engine, onApply: (primary: String, fallback: String) -> Unit) {
-        val servers = getProfileDNSServers(engine)
-        if (servers.isNotEmpty()) {
-            val primary = servers[0]
-            val fallback = servers.getOrNull(1) ?: "8.8.8.8"
-            onApply(primary, fallback)
-            Timber.d("Profile [dns] applied: primary=$primary, fallback=$fallback")
-        }
+        val (primary, fallback) = profileDnsPair(getProfileDNSServers(engine)) ?: return
+        onApply(primary, fallback)
+        Timber.d("Profile [dns] applied: primary=$primary, fallback=$fallback")
+    }
+
+    /**
+     * Upstream pair a profile's [dns] servers ask for, or null to keep the current DNS.
+     * Profiles generated for the "System Default" provider carry its 0.0.0.0 placeholder,
+     * which means "use the network's DNS": the VPN already resolves that per network, and
+     * applying it would point the engine at 0.0.0.0 and stall every lookup.
+     */
+    fun profileDnsPair(servers: List<String>): Pair<String, String>? {
+        if (servers.isEmpty() || servers.any { it == "0.0.0.0" || it == "::" }) return null
+        return servers[0] to (servers.getOrNull(1) ?: "8.8.8.8")
     }
 
     fun updateCosmeticRules(
