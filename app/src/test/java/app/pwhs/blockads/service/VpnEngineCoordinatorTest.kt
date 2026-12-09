@@ -2,6 +2,7 @@ package app.pwhs.blockads.service
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.LinkProperties
 import android.net.Network
 import android.os.ParcelFileDescriptor
@@ -180,14 +181,47 @@ class VpnEngineCoordinatorTest {
 
     @Test
     fun `link changes hot-reload DNS only for the system provider`() = runTest {
-        coordinator.handleLinkPropertiesChanged(adapter, linkProps(listOf("10.0.0.1")))
+        systemDns = listOf("10.0.0.1")
+        coordinator.handleLinkPropertiesChanged(adapter)
         verify(exactly = 0) { adapter.configureDns(any(), any(), any(), any(), any()) }
 
         providerId = "system"
-        coordinator.handleLinkPropertiesChanged(adapter, linkProps(listOf("10.0.0.1")))
+        coordinator.handleLinkPropertiesChanged(adapter)
         verify { adapter.configureDns("PLAIN", "10.0.0.1", "9.9.9.9", "https://dns.test/q", "") }
-        coordinator.handleLinkPropertiesChanged(adapter, null)
+        systemDns = emptyList()
+        coordinator.handleLinkPropertiesChanged(adapter)
         verify { adapter.configureDns("PLAIN", "8.8.8.8", "9.9.9.9", "https://dns.test/q", "") }
+    }
+
+    @Test
+    fun `system DNS comes from Wi-Fi, not cellular, when both are up`() = runTest {
+        // Cellular is listed first, as on the device where its carrier DNS
+        // (unreachable from Wi-Fi) was picked and every lookup timed out.
+        val cell: Network = mockk()
+        val wifi: Network = mockk()
+        fun caps(validated: Boolean, cellular: Boolean): NetworkCapabilities = mockk {
+            every { hasCapability(any()) } answers {
+                when (firstArg<Int>()) {
+                    NetworkCapabilities.NET_CAPABILITY_VALIDATED -> validated
+                    else -> true
+                }
+            }
+            every { hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) } returns cellular
+        }
+        every { cm.allNetworks } returns arrayOf(cell, wifi)
+        every { cm.getNetworkCapabilities(cell) } returns caps(validated = true, cellular = true)
+        every { cm.getNetworkCapabilities(wifi) } returns caps(validated = true, cellular = false)
+        every { cm.getLinkProperties(cell) } returns linkProps(listOf("201.23.161.240", "201.23.161.238"))
+        every { cm.getLinkProperties(wifi) } returns linkProps(listOf("177.37.220.17", "177.37.220.18"))
+
+        providerId = "system"
+        coordinator.handleLinkPropertiesChanged(adapter)
+        verify { adapter.configureDns("PLAIN", "177.37.220.17", "177.37.220.18", any(), any()) }
+
+        // Wi-Fi without internet: Android routes via cellular, so its DNS is the right one.
+        every { cm.getNetworkCapabilities(wifi) } returns caps(validated = false, cellular = false)
+        coordinator.handleLinkPropertiesChanged(adapter)
+        verify { adapter.configureDns("PLAIN", "201.23.161.240", "201.23.161.238", any(), any()) }
     }
 
     @Test

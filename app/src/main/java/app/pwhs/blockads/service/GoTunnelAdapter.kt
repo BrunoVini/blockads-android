@@ -61,6 +61,8 @@ class GoTunnelAdapter(
         dohUrl: String,
         odohRelayUrl: String = "",
     ) {
+        // Plain android.util.Log so the active upstream is visible in release builds.
+        android.util.Log.i("BlockAdsDns", "upstream $protocol primary=$primary fallback=$fallback")
         engine.setDNS(protocol, primary, fallback, dohUrl)
         if (protocol.equals("ODOH", ignoreCase = true) || odohRelayUrl.isNotEmpty()) {
             engine.setODoHRelay(odohRelayUrl)

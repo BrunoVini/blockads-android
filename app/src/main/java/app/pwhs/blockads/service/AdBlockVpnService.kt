@@ -181,7 +181,7 @@ class AdBlockVpnService : VpnService() {
             onLinkPropertiesChanged = { linkProperties ->
                 updatePrivateDnsState(linkProperties)
                 serviceScope.launch {
-                    engineCoordinator.handleLinkPropertiesChanged(goTunnelAdapter, linkProperties)
+                    engineCoordinator.handleLinkPropertiesChanged(goTunnelAdapter)
                 }
             },
             onPhysicalNetworkLostChanged = { lost -> session.onPhysicalNetworkLostChanged(lost) },

@@ -2,7 +2,6 @@ package app.pwhs.blockads.service.vpn
 
 import android.content.Context
 import android.net.ConnectivityManager
-import android.net.LinkProperties
 import android.net.NetworkCapabilities
 import android.os.ParcelFileDescriptor
 import app.pwhs.blockads.data.dao.FirewallRuleDao
@@ -281,15 +280,15 @@ class VpnEngineCoordinator(
         }
     }
 
-    suspend fun handleLinkPropertiesChanged(
-        goTunnelAdapter: GoTunnelAdapter,
-        linkProperties: LinkProperties?
-    ) {
+    suspend fun handleLinkPropertiesChanged(goTunnelAdapter: GoTunnelAdapter) {
         val providerId = appPrefs.dnsProviderId.first()
         val onTrustedWithSystemDns = isTrustedNetworkWithSystemDns()
         if (providerId == "system" || onTrustedWithSystemDns) {
-            val newDns = linkProperties?.dnsServers?.mapNotNull { it.hostAddress }
-                ?.filter { it.isNotEmpty() && !isInternalVpnDns(it) } ?: emptyList()
+            // NOTE: the callback fires for every network with internet (cellular
+            // too while on Wi-Fi), so its LinkProperties may belong to a network
+            // our protected sockets don't use. Re-pick the DNS from the network
+            // that actually carries the traffic instead of trusting them.
+            val newDns = getSystemDnsServers(context)
             val configuredFallback = appPrefs.fallbackDns.first()
             val (primary, fallback) = resolveSystemDnsPair(newDns, configuredFallback)
             Timber.d("Network LinkProperties changed, hot-reloading System DNS primary: $primary, fallback: $fallback")
@@ -349,11 +348,21 @@ class VpnEngineCoordinator(
 
         // 1. Prefer physical networks (WiFi / Cellular) that are NOT VPN
         try {
-            val physicalNetworks = connectivityManager.allNetworks.filter { network ->
-                val caps = connectivityManager.getNetworkCapabilities(network) ?: return@filter false
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
-                        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            }
+            // Order as Android picks the default network, which our protected
+            // sockets go out on: validated first, then Wi-Fi/Ethernet over
+            // cellular. A carrier's DNS usually refuses queries from other
+            // networks, so using it while on Wi-Fi times out every lookup.
+            val physicalNetworks = connectivityManager.allNetworks.mapNotNull { network ->
+                val caps = connectivityManager.getNetworkCapabilities(network) ?: return@mapNotNull null
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) ||
+                    !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                ) return@mapNotNull null
+                network to caps
+            }.sortedWith(
+                compareByDescending<Pair<android.net.Network, NetworkCapabilities>> {
+                    it.second.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                }.thenBy { it.second.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) }
+            ).map { it.first }
 
             for (network in physicalNetworks) {
                 val lp = connectivityManager.getLinkProperties(network) ?: continue
